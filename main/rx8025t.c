@@ -2,7 +2,7 @@
 #include "esp_log.h"
 
 static const char *TAG = "RX8025T";
-
+static bool s_battery_low = false;
 static uint8_t bcd2dec(uint8_t val)
 {
     return ((val >> 4) * 10) + (val & 0x0F);
@@ -15,8 +15,35 @@ static uint8_t dec2bcd(uint8_t val)
 
 esp_err_t rx8025t_init(void)
 {
-    // Ustawienie formatu 24h w CTRL1 (bit 5)
+    uint8_t status_val = 0;
     i2c_cmd_handle_t cmd = i2c_cmd_link_create();
+    i2c_master_start(cmd);
+    i2c_master_write_byte(cmd, (RX8025T_ADDR << 1) | I2C_MASTER_WRITE, true);
+    i2c_master_write_byte(cmd, RX8025T_REG_CTRL1, true);
+    i2c_master_start(cmd);
+    i2c_master_write_byte(cmd, (RX8025T_ADDR << 1) | I2C_MASTER_READ, true);
+    i2c_master_read_byte(cmd, &status_val, I2C_MASTER_NACK);
+    i2c_master_stop(cmd);
+    if (i2c_master_cmd_begin(RX8025T_I2C_PORT, cmd, pdMS_TO_TICKS(1000)) == ESP_OK)
+    {
+        ESP_LOGW(TAG, ">>> DIAGNOSTYKA BATERII: rejestr 0x0E = 0x%02X <<<", status_val);
+        if ((status_val & 0x03) != 0)
+        {
+            s_battery_low = true;
+            i2c_cmd_link_delete(cmd);
+            cmd = i2c_cmd_link_create();
+            i2c_master_start(cmd);
+            i2c_master_write_byte(cmd, (RX8025T_ADDR << 1) | I2C_MASTER_WRITE, true);
+            i2c_master_write_byte(cmd, 0x0E, true);
+            i2c_master_write_byte(cmd, 0x00, true);
+            i2c_master_stop(cmd);
+            i2c_master_cmd_begin(RX8025T_I2C_PORT, cmd, pdMS_TO_TICKS(1000));
+        }
+    }
+    i2c_cmd_link_delete(cmd);
+
+    // Ustawienie formatu 24h w CTRL1 (bit 5)
+    cmd = i2c_cmd_link_create();
     i2c_master_start(cmd);
     i2c_master_write_byte(cmd, (RX8025T_ADDR << 1) | I2C_MASTER_WRITE, true);
     i2c_master_write_byte(cmd, RX8025T_REG_CTRL1, true);
@@ -98,4 +125,8 @@ esp_err_t rx8025t_set_time(const rx8025t_time_t *time)
     esp_err_t err = i2c_master_cmd_begin(RX8025T_I2C_PORT, cmd, pdMS_TO_TICKS(1000));
     i2c_cmd_link_delete(cmd);
     return err;
+}
+bool rx8025t_is_battery_low(void)
+{
+    return s_battery_low;
 }

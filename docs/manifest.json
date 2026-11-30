@@ -7,7 +7,7 @@
       "chipFamily": "ESP32-P4",
       "parts": [
         {
-          "path": "CLOCK_0x00000000_10INCH_ECO2.bin",
+          "path": "ECO2_JC8012P4A1_full_firmware.bin",
           "offset": 0
         }
       ]
