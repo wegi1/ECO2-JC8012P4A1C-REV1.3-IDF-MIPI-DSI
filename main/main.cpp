@@ -29,12 +29,14 @@
 #include "RTC.hpp"
 #include "driver/i2c.h" // Potrzebne do konfiguracji magistrali
 #include "wifi_ntp.hpp" // Potrzebne do synchronizacji NTP
-#include "vectordotsball.hpp"
+#include "i2c_gatekeeper.h"
+
 //============================================================================================================
 //============================================================================================================
 //============================================================================================================
 extern uint16_t *back_buffer;
-SemaphoreHandle_t i2c_mutex = NULL;
+QueueHandle_t g_i2c_queue = NULL;
+
 // Wymuszenie dla kompilatora C++, aby traktował plik producenta jako kod C++ / C kompatybilny
 extern "C"
 {
@@ -97,7 +99,7 @@ void sync_internal_rtc_with_rx8025t(void)
     rx8025t_time_t rtc_hardware_time;
 
     // 1. Pobieramy aktualny czas z fizycznej kostki RX8025T
-    if (rx8025t_get_time(&rtc_hardware_time) == ESP_OK)
+    if (gk_rtc_get_time(&rtc_hardware_time) == ESP_OK)
     {
         // 2. Przepisujemy na strukturę systemową 'struct tm'
         struct tm sys_time;
@@ -134,7 +136,6 @@ void sync_internal_rtc_with_rx8025t(void)
 
 extern "C" void app_main(void)
 {
-    i2c_mutex = xSemaphoreCreateMutex();
 
     init_NVS_system(); // Inicjalizacja flasha pod NVS
     BRIGHTNESS = load_brightness_from_NVS(&BRIGHTNESS_NIGHT);
